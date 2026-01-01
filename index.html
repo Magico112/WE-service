@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام متابعة الموظفين</title>
+
+<style>
+*{box-sizing:border-box;font-family:Cairo,sans-serif}
+body{
+  min-height:100vh;
+  background:linear-gradient(135deg,#5a189a,#9d4edd);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  color:white;
+}
+.container{
+  width:95%;
+  max-width:800px;
+  background:rgba(255,255,255,.08);
+  padding:20px;
+  border-radius:15px;
+  animation:fade .7s ease;
+}
+.hidden{display:none}
+h2{text-align:center;margin-bottom:15px}
+.flex{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+input,select,button{
+  padding:10px;border-radius:8px;border:none;outline:none;flex:1
+}
+button{
+  background:#7b2cbf;color:white;cursor:pointer;transition:.3s
+}
+button:hover{background:#9d4edd}
+table{
+  width:100%;border-collapse:collapse;margin-top:15px
+}
+th,td{
+  border:1px solid #ccc;padding:8px;text-align:center
+}
+th{background:#7b2cbf}
+.action{cursor:pointer}
+#analysis{margin-top:15px;background:rgba(0,0,0,.2);padding:10px;border-radius:10px}
+@keyframes fade{
+  from{opacity:0;transform:translateY(20px)}
+  to{opacity:1;transform:translateY(0)}
+}
+</style>
+</head>
+
+<body>
+
+<!-- AUTH -->
+<div id="auth" class="container">
+<h2>تسجيل الدخول / إنشاء حساب</h2>
+<div class="flex">
+  <input id="authUser" placeholder="اسم المستخدم">
+  <input id="authPass" type="password" placeholder="كلمة المرور">
+</div>
+<div class="flex">
+  <button onclick="register()">إنشاء حساب</button>
+  <button onclick="login()">تسجيل دخول</button>
+</div>
+<p id="authMsg" style="text-align:center"></p>
+</div>
+
+<!-- APP -->
+<div id="app" class="container hidden">
+<h2>لوحة متابعة الموظفين</h2>
+<button onclick="logout()" style="background:#c1121f;width:100%">تسجيل خروج</button>
+
+<hr>
+
+<h3>إضافة موظف</h3>
+<div class="flex">
+  <input id="empName" placeholder="اسم الموظف">
+  <input id="empNum" placeholder="رقم العامل">
+  <button onclick="addEmployee()">إضافة</button>
+</div>
+
+<h3>تسجيل حضور / غياب</h3>
+<div class="flex">
+  <select id="empSelect"></select>
+  <select id="status">
+    <option value="present">حضور</option>
+    <option value="absent">غياب</option>
+  </select>
+  <input id="rating" type="number" placeholder="تقييم /10">
+  <input id="note" placeholder="ملاحظات">
+  <button onclick="addRecord()">تسجيل</button>
+</div>
+
+<input id="search" placeholder="بحث بالاسم أو الرقم" oninput="searchEmployee()">
+
+<table>
+<thead>
+<tr>
+<th>الاسم</th>
+<th>الرقم</th>
+<th>التاريخ</th>
+<th>الحالة</th>
+<th>التقييم</th>
+<th>ملاحظات</th>
+<th>✏️</th>
+<th>🗑️</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+
+<div id="analysis"></div>
+</div>
+
+<script>
+let users = JSON.parse(localStorage.getItem("users")) || {};
+let currentUser = localStorage.getItem("currentUser");
+let data = JSON.parse(localStorage.getItem("data")) || {};
+
+function save(){ localStorage.setItem("data",JSON.stringify(data)); }
+
+// AUTH
+function register(){
+  if(!authUser.value||!authPass.value) return authMsg.innerText="اكمل البيانات";
+  if(users[authUser.value]) return authMsg.innerText="المستخدم موجود";
+  users[authUser.value]={password:authPass.value};
+  localStorage.setItem("users",JSON.stringify(users));
+  authMsg.innerText="تم إنشاء الحساب";
+}
+function login(){
+  if(users[authUser.value]?.password!==authPass.value)
+    return authMsg.innerText="بيانات خاطئة";
+  currentUser=authUser.value;
+  localStorage.setItem("currentUser",currentUser);
+  data[currentUser]=data[currentUser]||{employees:[],records:[]};
+  showApp();
+}
+function logout(){
+  localStorage.removeItem("currentUser");
+  location.reload();
+}
+function showApp(){
+  auth.classList.add("hidden");
+  app.classList.remove("hidden");
+  renderEmployees();
+  renderTable();
+}
+if(currentUser) showApp();
+
+// EMPLOYEES
+function addEmployee(){
+  if(!empName.value||!empNum.value) return alert("اكمل بيانات الموظف");
+  data[currentUser].employees.push({
+    id:Date.now().toString(),
+    name:empName.value,
+    number:empNum.value
+  });
+  empName.value=empNum.value="";
+  save(); renderEmployees();
+}
+function renderEmployees(){
+  empSelect.innerHTML="";
+  data[currentUser].employees.forEach(e=>{
+    empSelect.innerHTML+=`<option value="${e.id}">${e.name}</option>`;
+  });
+}
+
+// RECORDS
+function addRecord(){
+  const empId=empSelect.value;
+  const date=new Date().toISOString().split("T")[0];
+
+  // منع تسجيل نفس اليوم لنفس الموظف
+  if(data[currentUser].records.some(r=>r.empId==empId&&r.date==date))
+    return alert("تم تسجيل هذا اليوم بالفعل");
+
+  const statusValue = document.getElementById("status").value;
+
+  data[currentUser].records.push({
+    id:Date.now().toString(),
+    empId,
+    date,
+    status: statusValue,
+    rating: parseInt(rating.value) || 0,
+    note: note.value
+  });
+
+  rating.value=note.value="";
+  save(); renderTable();
+}
+
+// TABLE
+function renderTable(list=null){
+  table.innerHTML="";
+  (list||data[currentUser].records).forEach(r=>{
+    const e=data[currentUser].employees.find(x=>x.id==r.empId);
+    table.innerHTML+=`
+    <tr>
+      <td>${e.name}</td>
+      <td>${e.number}</td>
+      <td>${r.date}</td>
+      <td>${r.status=="absent"?"غياب":"حضور"}</td>
+      <td>${r.rating}</td>
+      <td>${r.note||"-"}</td>
+      <td class="action" onclick="editRecord('${r.id}')">✏️</td>
+      <td class="action" onclick="deleteRecord('${r.id}')">🗑️</td>
+    </tr>`;
+  });
+}
+
+// EDIT / DELETE
+function editRecord(id){
+  const r=data[currentUser].records.find(x=>x.id==id);
+  r.rating=parseInt(prompt("التقييم",r.rating))||r.rating;
+  r.note=prompt("الملاحظات",r.note)||r.note;
+  save(); renderTable();
+}
+function deleteRecord(id){
+  if(!confirm("حذف السجل؟")) return;
+  data[currentUser].records=data[currentUser].records.filter(r=>r.id!==id);
+  save(); renderTable();
+}
+
+// SEARCH + ANALYSIS
+function searchEmployee(){
+  const term=search.value.trim();
+  if(!term){analysis.innerHTML=""; return renderTable();}
+  const emp=data[currentUser].employees.find(
+    e=>e.name.includes(term)||e.number.includes(term)
+  );
+  if(!emp) return;
+
+  const recs=data[currentUser].records.filter(r=>r.empId==emp.id);
+  let abs=0,rate=0,notes=[],dates=[];
+  recs.forEach(r=>{
+    if(r.status=="absent"){abs++;dates.push(r.date)}
+    rate+=r.rating;
+    if(r.note) notes.push(r.note);
+  });
+
+  analysis.innerHTML=`
+  <h4>تحليل ${emp.name}</h4>
+  <p>إجمالي الغياب: ${abs}</p>
+  <p>متوسط التقييم: ${(recs.length?rate/recs.length:0).toFixed(1)}</p>
+  <p>تواريخ الغياب: ${dates.join(" , ")||"لا يوجد"}</p>
+  <p>الملاحظات: ${notes.join(" | ")||"لا يوجد"}</p>
+  `;
+  renderTable(recs);
+}
+</script>
+
+</body>
+</html>
